@@ -246,6 +246,50 @@ test(
     },
 );
 
+test("a cached reload waits for identity before restoring the composer draft", real, async () => {
+    const id = await newSession(app);
+
+    await say(app, id, "cached transcript with a draft");
+    await openOn(id, "cached transcript with a draft");
+    await saved(id);
+    await inPage(`
+        const box = document.querySelector('.pane .composer textarea');
+        box.value = "keep this draft";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        return "null";
+    `);
+    const me = hold("/api/me");
+
+    try {
+        await page.reload();
+        await until(
+            async () => (await shown("cached transcript with a draft")).rows,
+            "cached transcript before identity",
+            15_000,
+        );
+        assert.equal(me.entered, true);
+        assert.equal((await shown("cached transcript with a draft")).me, false);
+        assert.equal(
+            await inPage<boolean>(
+                `return JSON.stringify(document.querySelector('.pane .composer') === null)`,
+            ),
+            true,
+            "the composer must not read locked person storage before /api/me",
+        );
+    } finally {
+        me.release();
+    }
+
+    await ready();
+    await until(
+        () =>
+            inPage<boolean>(
+                `return JSON.stringify(document.querySelector('.pane .composer textarea')?.value === "keep this draft")`,
+            ),
+        "the saved draft after identity confirmation",
+    );
+});
+
 test(
     "a reload with no device copy keeps the boot screen until /api/me, then shows rows",
     real,

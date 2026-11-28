@@ -582,6 +582,8 @@ function App() {
                     }
                     <${Transcript} key=${state.conversationId} />
                     ${
+                        // Editors read person-scoped drafts, unlocked only after /api/me confirms identity.
+                        state.me !== undefined &&
                         state.view.conversation &&
                         !state.missing &&
                         // PiP's conversation as a board has PiP's own box, the one its panel has.
