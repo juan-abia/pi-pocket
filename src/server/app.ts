@@ -377,6 +377,7 @@ export interface OpenOptions {
 }
 
 export class PocketApp {
+    readonly #harnessListeners = new Set<(harness: Harness) => void | Promise<void>>();
     readonly config: ConfigStore;
     /** Push subscriptions and their keys; undefined until the server opened. */
     pushStore: PushStore | undefined;
@@ -919,6 +920,21 @@ export class PocketApp {
                 this.#registerModelProvider(provider, config),
             registerWorkspaceProvider: (scheme, provider) =>
                 this.registerWorkspaceProvider(scheme, provider),
+            onHarnessReady: (listener) => {
+                this.#harnessListeners.add(listener);
+
+                if (this.harness !== undefined) {
+                    void Promise.resolve()
+                        .then(() => listener(this.harness))
+                        .catch(() =>
+                            this.notice("warning", "A harness observer could not initialize."),
+                        );
+                }
+
+                return () => {
+                    this.#harnessListeners.delete(listener);
+                };
+            },
             shapeModelRequests: (shape) => {
                 this.#shapers.push(shape);
 
@@ -1057,6 +1073,16 @@ export class PocketApp {
         );
 
         this.#openingStorage = undefined;
+        // Observers attach before any recovered work resumes. They must not drive execution.
+        await Promise.all(
+            [...this.#harnessListeners].map(async (listener) => {
+                try {
+                    await listener(this.harness);
+                } catch {
+                    this.notice("warning", "A harness observer could not initialize.");
+                }
+            }),
+        );
         const conversations = await this.#recover(storage);
 
         await this.spend.load(conversations);

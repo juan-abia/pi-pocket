@@ -993,3 +993,17 @@ The host has more members, for Pi Pocket's built-in modules only. They are not i
 - `stopToolCall`, `waitsForLimit`, `alertOwner` (since 0.29.0): for the stall watches of Subagents and Agent Teams. They stop one running call, say whether a run waits for a provider's limit, and tell the owner (a notice and a push).
 - `linkedSessions.activity`, `linkedSessions.stopCall`, `linkedSessions.onLedRun` (since 0.29.0): for the stall watch of Agent Teams. They give the led sessions at work, stop a stuck call of a led session, and call back when a led session starts a run.
 - `updates`: updates of Pi Pocket itself, for the Updates module's routes. Its status says how the copy was installed (`installKind`: `git`, `npm-global`, `npm-local`, `npx`, or `unknown`) and what stands in the way of an update from the app.
+
+### `onHarnessReady`
+
+```ts
+onHarnessReady(listener: (harness: Harness) => void | Promise<void>): () => void;
+```
+
+Since 0.30.1 · Experimental
+
+Register a host-owned observer after the durable harness opens and before recovered work resumes.
+Use this to attach telemetry. Registration returns a function that removes the listener;
+release observer resources with `web.onDispose`. Listener failures are reported without
+preventing agent execution. A listener registered after startup runs asynchronously.
+This hook does not grant permission to drive conversations or change their authorization.

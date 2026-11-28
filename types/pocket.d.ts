@@ -18,6 +18,7 @@ import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ProviderConfig, Skill } from "@earendil-works/pi-coding-agent";
 import type {
     ConversationId,
+    Harness,
     DocumentReader,
     Extension,
     ModelRef,
@@ -200,6 +201,12 @@ export interface Host {
      * @experimental
      */
     registerWorkspaceProvider(scheme: string, provider: WorkspaceProvider): () => void;
+    /**
+     * Attach observers before durable recovery resumes. Dispose with web.onDispose.
+     * @since 0.30.1
+     * @experimental
+     */
+    onHarnessReady(listener: (harness: Harness) => void | Promise<void>): () => void;
     /**
      * Shapes the request every model call sends: `shape` returns a replacement payload, or undefined to keep it. It runs
      * after Pi and the caller shaped the request, closest to the wire. The return value stops the shaping.
