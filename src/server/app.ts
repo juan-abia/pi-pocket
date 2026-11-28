@@ -358,6 +358,11 @@ function failedSubagents(
 export interface OpenOptions {
     dataDir: string;
     defaultCwd: string;
+    /** Optional deployment policy for new workspaces and every execution environment. */
+    workspacePolicy?: {
+        defaultCwd(): string;
+        allowCwd(cwd: string): boolean;
+    };
     supervised: boolean;
     log?: (line: string) => void;
     /** Tests register scripted providers here. */
@@ -384,6 +389,7 @@ export class PocketApp {
     readonly guard = new LancetGuard();
     readonly dataDir: string;
     readonly defaultCwd: string;
+    readonly workspacePolicy: OpenOptions["workspacePolicy"];
     readonly supervised: boolean;
     readonly startedAt = Date.now();
     readonly #code = serverBuild();
@@ -535,6 +541,7 @@ export class PocketApp {
         this.now = options.now ?? Date.now;
         this.dataDir = options.dataDir;
         this.defaultCwd = options.defaultCwd;
+        this.workspacePolicy = options.workspacePolicy;
         this.supervised = options.supervised;
         this.updates = new Updates({
             appRoot: options.appRoot ?? APP_ROOT,
@@ -1651,6 +1658,7 @@ export class PocketApp {
     }
 
     async resolveCwd(cwd: string, signal?: AbortSignal): Promise<string> {
+        this.checkWorkspacePolicy(cwd);
         const scheme = this.workspaceScheme(cwd);
 
         if (scheme === undefined) {
@@ -1684,6 +1692,8 @@ export class PocketApp {
             throw new Error(`Workspace provider ${scheme} returned an invalid canonical URI`);
         }
 
+        this.checkWorkspacePolicy(canonical);
+
         return canonical;
     }
 
@@ -1703,7 +1713,14 @@ export class PocketApp {
         );
     }
 
+    checkWorkspacePolicy(cwd: string): void {
+        if (this.workspacePolicy !== undefined && !this.workspacePolicy.allowCwd(cwd)) {
+            throw new HttpError(403, "This workspace is not permitted by the deployment policy.");
+        }
+    }
+
     #env(cwd: string): ExecutionEnv {
+        this.checkWorkspacePolicy(cwd);
         const scheme = this.workspaceScheme(cwd);
 
         if (scheme !== undefined) {

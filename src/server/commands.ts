@@ -434,7 +434,12 @@ export class Commands {
 
         const given = optionalText(request.title, "title");
         const title = (given === undefined ? undefined : oneLine(given)) || undefined;
-        const requested = optionalText(request.cwd, "cwd") ?? app.defaultCwd;
+        const supplied = optionalText(request.cwd, "cwd");
+        const requested =
+            app.workspacePolicy !== undefined &&
+            (supplied === undefined || supplied === app.defaultCwd)
+                ? app.workspacePolicy.defaultCwd()
+                : (supplied ?? app.defaultCwd);
 
         app.requireWorkspaceOwner(user, requested);
         const remote = app.workspaceScheme(requested) !== undefined;
