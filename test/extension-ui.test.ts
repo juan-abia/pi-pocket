@@ -1111,14 +1111,7 @@ test(
             "adding Markdown renderers changes the Markdown revision",
         );
 
-        const rendered = await withMeter<{
-            source: string | undefined;
-            lang: string | undefined;
-            streaming: string | undefined;
-            mathParsed: boolean;
-            mathMounted: boolean;
-            mathCustom: boolean;
-        }>(`
+        await withMeter(`
         const { render } = await import("preact");
         const host = globalThis.markdownTestHost ??= document.createElement("div");
         const fence = String.fromCharCode(96).repeat(3);
@@ -1126,7 +1119,25 @@ test(
         const text = [fence + "Pi-Test", "fence-body", fence, "", "$x+y$"].join(newline);
         document.body.append(host);
         render(pocket.h(pocket.Markdown, { text }), host);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        return "null";
+    `);
+        await until(
+            () =>
+                inPage<boolean>(`
+            return JSON.stringify(globalThis.markdownTestHost.querySelector('code[data-part="inline-math"]')?.hasAttribute("data-mounted") ?? false);
+        `),
+            "the initial math renderer to mount",
+        );
+
+        const rendered = await inPage<{
+            source: string | undefined;
+            lang: string | undefined;
+            streaming: string | undefined;
+            mathParsed: boolean;
+            mathMounted: boolean;
+            mathCustom: boolean;
+        }>(`
+        const host = globalThis.markdownTestHost;
         const block = host.querySelector("output.fence-probe");
         const math = host.querySelector('code[data-part="inline-math"]');
 
@@ -1149,7 +1160,7 @@ test(
             mathCustom: true,
         });
 
-        const updated = await withMeter<string>(`
+        await withMeter(`
         globalThis.mathHandle.update({
             mount(element, source) {
                 element.classList.add("math-updated");
@@ -1161,12 +1172,19 @@ test(
         const newline = String.fromCharCode(10);
         const text = [fence + "Pi-Test", "fence-body", fence, "", "$x+y$"].join(newline);
         render(pocket.h(pocket.Markdown, { text }), globalThis.markdownTestHost);
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        const updated = globalThis.markdownTestHost.querySelector(".math-updated");
-
-        return JSON.stringify(updated?.dataset.source ?? null);
+        return "null";
     `);
 
+        let updated: string | null = null;
+
+        await until(async () => {
+            updated = await inPage<string | null>(`
+            const updated = globalThis.markdownTestHost.querySelector(".math-updated");
+            return JSON.stringify(updated?.dataset.source ?? null);
+        `);
+
+            return updated !== null;
+        }, "the updated math renderer to mount");
         assert.equal(updated, "x+y", "an updated math renderer remounts existing Markdown");
 
         await withMeter(`
@@ -1183,19 +1201,32 @@ test(
             "removing Markdown renderers changes the Markdown revision",
         );
 
-        const fallback = await withMeter<{
-            customFence: boolean;
-            defaultFence: string | undefined;
-            math: boolean;
-            mathMounted: boolean;
-        }>(`
+        await withMeter(`
         const { render } = await import("preact");
         const host = globalThis.markdownTestHost;
         const fence = String.fromCharCode(96).repeat(3);
         const newline = String.fromCharCode(10);
         const text = [fence + "Pi-Test", "fence-body", fence, "", "$x+y$"].join(newline);
         render(pocket.h(pocket.Markdown, { text }), host);
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        return "null";
+    `);
+        await until(
+            () =>
+                inPage<boolean>(`
+            const host = globalThis.markdownTestHost;
+            const math = host.querySelector('code[data-part="inline-math"]');
+            return JSON.stringify(host.querySelector('pre[data-lang="Pi-Test"] code') !== null && (math?.hasAttribute("data-mounted") ?? false) === ${before.math});
+        `),
+            "the fallback Markdown renderers to mount",
+        );
+
+        const fallback = await inPage<{
+            customFence: boolean;
+            defaultFence: string | undefined;
+            math: boolean;
+            mathMounted: boolean;
+        }>(`
+        const host = globalThis.markdownTestHost;
         const math = host.querySelector('code[data-part="inline-math"]');
 
         return JSON.stringify({
