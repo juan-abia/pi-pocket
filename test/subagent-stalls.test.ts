@@ -153,6 +153,42 @@ const stop = async (id: ConversationId, name: string) =>
 const settings = (stalledMinutes: number, stopMinutes: number) =>
     app.setExtensionSettings(owner(app), "subagents", { stalledMinutes, stopMinutes });
 
+test("a nudge keeps the existing sleeping stall watcher", async () => {
+    settings(30, 0);
+    const id = await session();
+    const interval = STALL_LOOK.ms;
+    let watcher: number | undefined;
+
+    STALL_LOOK.ms = 60_000;
+
+    try {
+        await say(id, "spawn sleeping-helper");
+        watcher = (await app.harness.snapshot(SubagentsDoc, id, context))!.stallWatch;
+        assert.notEqual(watcher, undefined);
+        await until(async () => {
+            const state = (await app.harness.getTask(watcher as never, context))?.state;
+
+            return state?.status === "sleeping" && (state.until ?? 0) > app.now() + 30_000;
+        }, "the existing watcher parked until after the nudge");
+        await say(id, "nudge sleeping-helper");
+        assert.equal(
+            (await app.harness.snapshot(SubagentsDoc, id, context))!.stallWatch,
+            watcher,
+            "sleeping is live work, so a nudge must not start another watcher",
+        );
+    } finally {
+        STALL_LOOK.ms = interval;
+        await stop(id, "sleeping-helper");
+        const current = (await app.harness.snapshot(SubagentsDoc, id, context))?.stallWatch;
+
+        for (const task of new Set([watcher, current])) {
+            if (task !== undefined) {
+                await app.harness.abortTask(task as never, context);
+            }
+        }
+    }
+});
+
 test("helpers past the soft limit cost the parent one message, with what each waits on", async () => {
     settings(30, 0);
     const id = await session();
@@ -188,7 +224,13 @@ test("helpers past the soft limit cost the parent one message, with what each wa
     );
 
     // A nudge starts the wait over: it brings no stall message again at once.
+    const beforeNudge = app.now();
+
     await say(id, "nudge soft-a");
+    assert.ok(
+        (await agent(id, "soft-a")).askedAt! >= beforeNudge,
+        "the nudge uses the same harness clock as the stall watcher",
+    );
     await new Promise((resolve) => setTimeout(resolve, 800));
     assert.equal((await inbox(id)).filter((text) => text.includes(" stalled: ")).length, 1);
 
